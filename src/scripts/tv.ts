@@ -1,7 +1,7 @@
 // Colaboraciones TV: the knob or the channel guide tunes to another channel,
 // with a burst of static; the play button loads that channel's YouTube video,
 // or its Spotify player when there is no video, right into the screen.
-import { playSpotify } from './spotify-api';
+import { playSpotify, preloadSpotifyApi } from './spotify-api';
 
 const tv = document.querySelector<HTMLElement>('[data-tv]');
 
@@ -65,13 +65,13 @@ if (tv) {
   };
 
   // A channel picked with the knob or the guide starts playing on its own: the
-  // click is the user gesture browsers need to allow sound.
-  const tune = async (index: number, autoplay = true): Promise<void> => {
+  // click is the user gesture browsers need to allow sound, so the player is
+  // loaded right in the click and the static plays over it, never before it.
+  const tune = (index: number): void => {
     if (index === current) return;
     stopChannel(current);
     turns += 1;
     knob.style.setProperty('--knob', `${turns * 60}deg`);
-    const pending = burst(420);
     current = index;
     tv.dataset.ch = String(index);
     channels.forEach((channel, i) => (channel.hidden = i !== index));
@@ -79,15 +79,13 @@ if (tv) {
     guide.forEach((btn, i) => btn.setAttribute('aria-pressed', String(i === index)));
     dial.textContent = String(index + 1);
     now.textContent = guide[index].dataset.label ?? '';
-    await pending;
-    if (current !== index) return; // tuned again during the static
     const button = channels[index].querySelector<HTMLButtonElement>('[data-play]');
-    if (autoplay && button) playButton(button);
-    else autoload();
+    if (button) playButton(button);
+    void burst(420);
   };
 
-  knob.addEventListener('click', () => void tune((current + 1) % channels.length));
-  guide.forEach((btn, i) => btn.addEventListener('click', () => void tune(i)));
+  knob.addEventListener('click', () => tune((current + 1) % channels.length));
+  guide.forEach((btn, i) => btn.addEventListener('click', () => tune(i)));
 
   // ---- video on the screen ----
   const loadVideo = (button: HTMLButtonElement, src: string): void => {
@@ -143,6 +141,8 @@ if (tv) {
     ([entry]) => {
       inView = Boolean(entry?.isIntersecting);
       autoload();
+      // Spotify's API is ready before anyone tunes to a song without a video
+      if (inView) preloadSpotifyApi();
     },
     { rootMargin: '200px 0px' },
   ).observe(screen);

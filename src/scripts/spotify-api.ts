@@ -1,5 +1,7 @@
-// Spotify's iFrame API, loaded once and only when someone first presses play.
-// It gives a controller that can start playback and reports pause/play.
+// Spotify's iFrame API, loaded once, when a player section comes into view (or
+// on the first play, whichever is first). It gives a controller that can start
+// playback and reports pause/play. Loading it ahead keeps play() close to the
+// click, which strict browsers need to allow sound.
 export type SpotifyController = {
   loadUri: (uri: string) => void;
   play: () => void;
@@ -37,6 +39,11 @@ export const loadSpotifyApi = (): Promise<IFrameAPI> => {
     document.head.append(script);
   });
   return apiPromise;
+};
+
+/** Starts loading the API in the background; a failure surfaces on play. */
+export const preloadSpotifyApi = (): void => {
+  loadSpotifyApi().catch(() => {});
 };
 
 /** A plain embed, used when the iFrame API cannot load. */

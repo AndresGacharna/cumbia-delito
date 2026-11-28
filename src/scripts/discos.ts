@@ -6,9 +6,11 @@
 // only then does the record slide out and the music start. Going back is the
 // reverse: record in, up over the crate above its own slot, straight down.
 //
-// Spotify's iFrame API (loaded on the first pick) starts playback and reports
+// The music starts in the click itself, while the sleeve is still on its way
+// out: strict browsers only allow sound close to the user's gesture. Spotify's
+// iFrame API (loaded as the crate comes into view) starts playback and reports
 // pauses so the record stops turning; if it cannot load, a plain embed is used.
-import { playSpotify, type SpotifyController } from './spotify-api';
+import { playSpotify, preloadSpotifyApi, type SpotifyController } from './spotify-api';
 
 const deck = document.querySelector<HTMLElement>('[data-crate]');
 
@@ -89,7 +91,7 @@ if (deck) {
     after(STEP.vinylIn + STEP.travel + STEP.drop, () => done?.());
   };
 
-  /** straight up out of the slot, over the top to the front, record out, play */
+  /** straight up out of the slot, over the top to the front, record out */
   const bringOut = (index: number): void => {
     const sleeve = sleeves[index];
     sleeve.classList.add('is-up');
@@ -97,10 +99,7 @@ if (deck) {
       sleeve.classList.remove('is-up');
       sleeve.classList.add('is-out');
     });
-    after(STEP.lift + STEP.travel, () => {
-      sleeve.classList.add('is-open', 'is-spinning');
-      void startMusic(index);
-    });
+    after(STEP.lift + STEP.travel, () => sleeve.classList.add('is-open', 'is-spinning'));
   };
 
   /** any sleeve caught mid-move by a new click goes straight back to rest */
@@ -144,9 +143,12 @@ if (deck) {
     meta.textContent = `Sencillo · ${sleeve.dataset.year}`;
     openLink.href = `https://open.spotify.com/track/${sleeve.dataset.track}`;
 
+    // the old record stops and the new one starts in this same click
+    if (previous !== null) silence();
+    void startMusic(index);
+
     if (previous !== null) {
       // one at a time: the old record goes home, then the new one comes out
-      silence();
       putAway(previous, () => bringOut(index));
     } else {
       bringOut(index);
@@ -166,6 +168,15 @@ if (deck) {
   });
 
   picks.forEach((button, index) => button.addEventListener('click', () => pick(index)));
+
+  new IntersectionObserver(
+    ([entry], observer) => {
+      if (!entry?.isIntersecting) return;
+      preloadSpotifyApi();
+      observer.disconnect();
+    },
+    { rootMargin: '400px 0px' },
+  ).observe(deck);
 
   render();
 }
